@@ -1,0 +1,155 @@
+// This is your Prisma schema file for ArgusCMS
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Better Auth Models
+model User {
+  id        String   @id
+  name      String
+  email     String   @unique
+  emailVerified Boolean @default(false)
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  sessions Session[]
+  accounts Account[]
+  verification Verification[]
+  apiKeys  ApiKey[]
+  files    File[]
+  userDomains UserDomain[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(references: [id], fields: [userId], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Account {
+  id                String  @id
+  accountId         String
+  providerId        String
+  userId            String
+  accessToken       String?
+  refreshToken      String?
+  idToken           String?
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope             String?
+  password          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(references: [id], fields: [userId], onDelete: Cascade)
+
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  userId     String?
+  user       User?    @relation(references: [id], fields: [userId], onDelete: Cascade)
+
+  @@map("verifications")
+}
+
+// ArgusCMS Specific Models
+model ApiKey {
+  id          String   @id @default(cuid())
+  name        String   // User-friendly label
+  keyHash     String   @unique // Hashed API key for security
+  prefix      String   // First 8 chars for identification
+  scopes      String[] // Array of scopes like ["files:read", "files:write"]
+  isActive    Boolean  @default(true)
+  lastUsedAt  DateTime?
+  requestCount Int     @default(0)
+  rateLimit   Int      @default(300) // requests per minute
+  quotaLimit  Int?     // Optional quota limit
+  quotaUsed   Int      @default(0)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  userId      String
+  user        User     @relation(references: [id], fields: [userId], onDelete: Cascade)
+
+  @@map("api_keys")
+}
+
+model File {
+  id          String   @id @default(cuid())
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  bucket      String   @default("user-files")
+  path        String   // Supabase storage path
+  url         String?  // Public URL if applicable
+  metadata    Json?    // Additional file metadata
+  isPublic    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  userId      String
+  user        User     @relation(references: [id], fields: [userId], onDelete: Cascade)
+  
+  // Optional: Track which API key was used for upload
+  uploadedViaApiKeyId String?
+
+  @@map("files")
+}
+
+model RateLimitEntry {
+  id        String   @id @default(cuid())
+  keyId     String   // API Key ID or user ID
+  keyType   String   // "api_key" or "user"
+  windowStart DateTime
+  requestCount Int    @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([keyId, keyType, windowStart])
+  @@map("rate_limits")
+}
+
+model UserDomain {
+  id          String   @id @default(cuid())
+  domain      String   // e.g., "https://myapp.com", "http://localhost:3000"
+  description String?  // Optional description of what this domain is for
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  userId      String
+  user        User     @relation(references: [id], fields: [userId], onDelete: Cascade)
+
+  @@unique([userId, domain])
+  @@map("user_domains")
+}

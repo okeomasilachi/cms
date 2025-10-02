@@ -1,0 +1,1054 @@
+openapi: 3.0.3
+info:
+  title: ArgusCMS API
+  description: |
+    A production-ready Content Management Platform API built with Next.js, Better Auth, and Supabase.
+    
+    ## Authentication
+    
+    ArgusCMS supports two authentication methods:
+    
+    1. **Session-based authentication** - For web interface access
+    2. **API Key authentication** - For programmatic access
+    
+    For API key authentication, include your key in one of these headers:
+    - `x-api-key: your-api-key`
+    - `Authorization: ApiKey your-api-key`
+    
+    ## Rate Limiting
+    
+    All API endpoints are rate limited:
+    - Default: 300 requests per minute per API key
+    - Rate limits are configurable per API key
+    - Rate limit headers are included in responses
+    
+    ## Error Responses
+    
+    All errors follow a consistent format:
+    ```json
+    {
+      "error": "Error message",
+      "details": "Additional error details (optional)"
+    }
+    ```
+    
+  version: 1.0.0
+  contact:
+    name: ArgusCMS Support
+    url: https://github.com/your-repo/arguscms
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+  - url: https://your-domain.com
+    description: Production server
+
+security:
+  - ApiKeyAuth: []
+  - SessionAuth: []
+
+tags:
+  - name: Authentication
+    description: User authentication and session management
+  - name: API Keys
+    description: API key management and operations
+  - name: Files
+    description: File upload, download, and management
+  - name: Domains
+    description: Trusted domain management for authentication
+
+paths:
+  # Authentication Endpoints
+  /api/auth/sign-in:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in user
+      description: Authenticate user with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: user@example.com
+                password:
+                  type: string
+                  minLength: 6
+                  example: password123
+      responses:
+        '200':
+          description: Successfully authenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  session:
+                    $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/auth/sign-up:
+    post:
+      tags:
+        - Authentication
+      summary: Register new user
+      description: Create new user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - name
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: user@example.com
+                password:
+                  type: string
+                  minLength: 6
+                  example: password123
+                name:
+                  type: string
+                  example: John Doe
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  session:
+                    $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  # API Key Management
+  /api/apikeys:
+    get:
+      tags:
+        - API Keys
+      summary: List API keys
+      description: Get all API keys for the authenticated user
+      responses:
+        '200':
+          description: List of API keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKeys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ApiKey'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    post:
+      tags:
+        - API Keys
+      summary: Create API key
+      description: Generate a new API key with specified scopes and settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  example: My App API Key
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [files:read, files:write, keys:manage]
+                  default: [files:read, files:write]
+                  example: [files:read, files:write]
+                expiresAt:
+                  type: string
+                  format: date-time
+                  example: 2024-12-31T23:59:59Z
+                rateLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  default: 300
+                  example: 300
+                quotaLimit:
+                  type: integer
+                  minimum: 1
+                  example: 10000
+      responses:
+        '201':
+          description: API key created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKey:
+                    allOf:
+                      - $ref: '#/components/schemas/ApiKey'
+                      - type: object
+                        properties:
+                          key:
+                            type: string
+                            description: The plaintext API key (only shown once)
+                            example: sk_abc123def456ghi789jkl012mno345pqr678stu901vwx234yzab567cde890fgh123
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/apikeys/{id}:
+    get:
+      tags:
+        - API Keys
+      summary: Get API key details
+      description: Get details of a specific API key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: API key details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKey:
+                    $ref: '#/components/schemas/ApiKey'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    patch:
+      tags:
+        - API Keys
+      summary: Update API key
+      description: Update API key settings
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  example: Updated API Key Name
+                isActive:
+                  type: boolean
+                  example: true
+                rateLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  example: 500
+                quotaLimit:
+                  type: integer
+                  minimum: 1
+                  example: 20000
+      responses:
+        '200':
+          description: API key updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiKey:
+                    $ref: '#/components/schemas/ApiKey'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    delete:
+      tags:
+        - API Keys
+      summary: Delete API key
+      description: Permanently delete an API key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: API key deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: API key deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  # File Management
+  /api/files:
+    post:
+      tags:
+        - Files
+      summary: Get signed upload URL
+      description: |
+        Get a signed URL for uploading a file directly to storage.
+        This is the first step in the two-phase upload process:
+        1. Call this endpoint to get a signed upload URL
+        2. Upload the file directly to the signed URL using PUT request
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - filename
+                - contentType
+                - size
+              properties:
+                filename:
+                  type: string
+                  minLength: 1
+                  example: document.pdf
+                contentType:
+                  type: string
+                  example: application/pdf
+                size:
+                  type: integer
+                  minimum: 1
+                  maximum: 5368709120
+                  example: 1048576
+                  description: File size in bytes (max 5GB)
+                isPublic:
+                  type: boolean
+                  default: false
+                  example: false
+      responses:
+        '201':
+          description: Signed upload URL generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uploadUrl:
+                    type: string
+                    format: uri
+                    example: https://supabase-storage-url.com/signed-upload-url
+                    description: Use this URL to upload the file via PUT request
+                  fileId:
+                    type: string
+                    example: clx1234567890abcdef
+                    description: File ID for future references
+                  path:
+                    type: string
+                    example: user-id/1635724800000-uuid-document.pdf
+                    description: Storage path of the file
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    get:
+      tags:
+        - Files
+      summary: List files
+      description: Get paginated list of user's files
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          example: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+          example: document
+          description: Search in filename and original name
+        - name: public
+          in: query
+          schema:
+            type: boolean
+          example: false
+          description: Filter by public/private files
+      responses:
+        '200':
+          description: List of files with pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/File'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  /api/files/{id}:
+    get:
+      tags:
+        - Files
+      summary: Get file details
+      description: Get file metadata and download URL
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: File details with download URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file:
+                    allOf:
+                      - $ref: '#/components/schemas/File'
+                      - type: object
+                        properties:
+                          downloadUrl:
+                            type: string
+                            format: uri
+                            example: https://supabase-storage-url.com/signed-download-url
+                            description: Signed URL for downloading the file (expires in 1 hour)
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    patch:
+      tags:
+        - Files
+      summary: Update file metadata
+      description: Update file name, visibility, and custom metadata
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filename:
+                  type: string
+                  minLength: 1
+                  example: updated-document.pdf
+                isPublic:
+                  type: boolean
+                  example: true
+                metadata:
+                  type: object
+                  additionalProperties: true
+                  example:
+                    category: documents
+                    tags:
+                      - important
+                      - business
+                    description: Updated quarterly report
+      responses:
+        '200':
+          description: File updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file:
+                    $ref: '#/components/schemas/File'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    delete:
+      tags:
+        - Files
+      summary: Delete file
+      description: Permanently delete a file from both database and storage
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: File deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: File deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+  # Domain Management
+  /api/domains:
+    get:
+      tags:
+        - Domains
+      summary: List trusted domains
+      description: Get all trusted domains for the authenticated user
+      responses:
+        '200':
+          description: List of user's trusted domains
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserDomain'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    post:
+      tags:
+        - Domains
+      summary: Add trusted domain
+      description: |
+        Add a new trusted domain for authentication. Applications hosted on these 
+        domains will be allowed to authenticate with your CMS system.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - domain
+              properties:
+                domain:
+                  type: string
+                  format: uri
+                  example: https://myapp.com
+                  description: The full URL including protocol (http:// or https://)
+                description:
+                  type: string
+                  example: Production website
+                  description: Optional description of what this domain is used for
+      responses:
+        '201':
+          description: Domain added successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domain:
+                    $ref: '#/components/schemas/UserDomain'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/domains/{id}:
+    get:
+      tags:
+        - Domains
+      summary: Get domain details
+      description: Get details of a specific trusted domain
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: Domain details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domain:
+                    $ref: '#/components/schemas/UserDomain'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    patch:
+      tags:
+        - Domains
+      summary: Update domain
+      description: Update domain description or active status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                  example: Updated description
+                isActive:
+                  type: boolean
+                  example: true
+                  description: Whether this domain should be active for authentication
+      responses:
+        '200':
+          description: Domain updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domain:
+                    $ref: '#/components/schemas/UserDomain'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    delete:
+      tags:
+        - Domains
+      summary: Delete domain
+      description: |
+        Remove a trusted domain. Applications hosted on this domain will 
+        no longer be able to authenticate with your CMS system.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: clx1234567890abcdef
+      responses:
+        '200':
+          description: Domain deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Domain deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: |
+        API key authentication. Include your API key in the `x-api-key` header
+        or in the `Authorization` header with `ApiKey ` prefix.
+    SessionAuth:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Session-based authentication via cookies
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          example: clx1234567890abcdef
+        name:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        emailVerified:
+          type: boolean
+          example: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          example: https://example.com/avatar.jpg
+        createdAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          example: clx1234567890abcdef
+        token:
+          type: string
+          example: session-token-here
+        expiresAt:
+          type: string
+          format: date-time
+          example: 2024-01-08T00:00:00Z
+        createdAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          example: clx1234567890abcdef
+        name:
+          type: string
+          example: My App API Key
+        prefix:
+          type: string
+          example: sk_abc123
+          description: First 8 characters of the API key for identification
+        scopes:
+          type: array
+          items:
+            type: string
+            enum: [files:read, files:write, keys:manage]
+          example: [files:read, files:write]
+        isActive:
+          type: boolean
+          example: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: 2024-01-01T12:00:00Z
+        requestCount:
+          type: integer
+          example: 150
+          description: Total number of requests made with this key
+        rateLimit:
+          type: integer
+          example: 300
+          description: Requests per minute limit
+        quotaLimit:
+          type: integer
+          nullable: true
+          example: 10000
+          description: Monthly request quota (null = unlimited)
+        quotaUsed:
+          type: integer
+          example: 150
+          description: Requests used in current quota period
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: 2024-12-31T23:59:59Z
+        createdAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+
+    File:
+      type: object
+      properties:
+        id:
+          type: string
+          example: clx1234567890abcdef
+        filename:
+          type: string
+          example: document.pdf
+        originalName:
+          type: string
+          example: quarterly-report.pdf
+        mimeType:
+          type: string
+          example: application/pdf
+        size:
+          type: integer
+          example: 1048576
+          description: File size in bytes
+        bucket:
+          type: string
+          example: user-files
+        path:
+          type: string
+          example: user-id/1635724800000-uuid-document.pdf
+        url:
+          type: string
+          format: uri
+          nullable: true
+          example: https://storage.example.com/public-url
+          description: Public URL if file is public
+        isPublic:
+          type: boolean
+          example: false
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          example:
+            category: documents
+            tags: [important, business]
+        createdAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+
+    UserDomain:
+      type: object
+      properties:
+        id:
+          type: string
+          example: clx1234567890abcdef
+        domain:
+          type: string
+          format: uri
+          example: https://myapp.com
+          description: The trusted domain URL
+        description:
+          type: string
+          nullable: true
+          example: Production website
+          description: Optional description of what this domain is used for
+        isActive:
+          type: boolean
+          example: true
+          description: Whether this domain is active for authentication
+        createdAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2024-01-01T00:00:00Z
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 150
+        pages:
+          type: integer
+          example: 8
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: Error message
+        details:
+          type: string
+          example: Additional error details
+
+  responses:
+    UnauthorizedError:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Authentication required
+
+    ForbiddenError:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Insufficient permissions
+            required_scopes: [files:write]
+
+    NotFoundError:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Resource not found
+
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  details:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                        path:
+                          type: array
+                          items:
+                            type: string
+                        message:
+                          type: string
+          example:
+            error: Validation failed
+            details:
+              - code: too_small
+                path: [name]
+                message: String must contain at least 1 character(s)
+
+    RateLimitError:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  limit:
+                    type: integer
+                  window_ms:
+                    type: integer
+                  reset_at:
+                    type: string
+                    format: date-time
+          example:
+            error: Rate limit exceeded
+            limit: 300
+            window_ms: 60000
+            reset_at: 2024-01-01T00:01:00Z
